@@ -1,0 +1,5 @@
+add_executable(heston_calibration_tests test_heston_calibration.cpp)
+target_link_libraries(heston_calibration_tests PRIVATE heston_calibration GTest::gtest_main project_warnings Eigen3::Eigen core) 
+
+include(GoogleTest)
+gtest_discover_tests(heston_calibration_tests)

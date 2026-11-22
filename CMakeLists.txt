@@ -17,7 +17,21 @@ if(BUILD_TESTING)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+include(FetchContent)
+FetchContent_Declare(eigen
+    GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+    GIT_TAG 3.4.0
+    GIT_SHALLOW TRUE
+    SYSTEM)
+
+set(saved_build_testing ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
+set(EIGEN_BUILD_DOC OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(eigen)
+set(BUILD_TESTING ${saved_build_testing})
+
 add_subdirectory(core)
 add_subdirectory(Dynamic_hedging_BS)
 add_subdirectory(FFT_solver)
 add_subdirectory(Heston_MC)
+add_subdirectory(Heston_Calibration)
