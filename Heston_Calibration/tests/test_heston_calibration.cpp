@@ -9,6 +9,7 @@
 #include "characteristic_func.h"
 #include "density_recovery.h"
 #include "grid_builder.h"
+#include <iostream>
 
 /*
  * Per option i: (K_i, T_i) -> market implied vol sigma_i^mkt.
@@ -146,4 +147,43 @@ TEST(HestonCalibration, ConvergedStatus){
                   || status == RelativeErrorTooSmall
                   || status == RelativeErrorAndReductionTooSmall;
     EXPECT_TRUE(converged) << "LM status = " << static_cast<int>(status);
+}
+
+TEST(HestonCalibration, CalibrateAtTrueParams){
+    constexpr double S0 = 100, r = 0.05;
+// The below is the original theta parameters, from which we create the market vol. Our parameters should calibrate to them post Newton Gauss LM optimization;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+// Below, we are passing theta_star (final theta) as the initial theta to check if plumnbing works
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_star, quotes);
+    // Started at the optimum: gradient ~0 ⇒ MINPACK may stop with CosinusTooSmall (4).
+    // So check that θ came back unchanged instead of asserting the status.
+    EXPECT_NEAR(result.theta_params_final.v0,    theta_star.v0,    1e-6) << "eigen_code: " << result.eigen_code;
+    EXPECT_NEAR(result.theta_params_final.v_bar, theta_star.v_bar, 1e-6);
+    EXPECT_NEAR(result.theta_params_final.rho,   theta_star.rho,   1e-6);
+    EXPECT_NEAR(result.theta_params_final.kappa, theta_star.kappa, 1e-6);
+    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-6);
+    EXPECT_LT(result.rmse, 1e-6);
+}
+
+TEST(HestonCalibration, RecoverFromPerturbedStart){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    // Start ~20% away from the truth in every parameter (rho kept well inside (-1, 1)).
+    heston_calibration::ThetaParams theta_start {.v0 = 0.036, .v_bar = 0.032, .rho = -0.56, .kappa = 2.4, .gamma = 0.46};
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes);
+
+    // The fit itself: must converge (Eigen codes 1-3) and reproduce the surface.
+    EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+    EXPECT_LT(result.rmse, 1e-5);
+    EXPECT_LT(result.max_error, 1e-5);
+
+    EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);   // short-end ATM level
+    EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);   // skew
+    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-2); // curvature
+    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);  // valley: 10% relative
+    EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
+    
 }
