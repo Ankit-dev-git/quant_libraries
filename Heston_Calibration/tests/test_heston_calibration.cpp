@@ -183,7 +183,11 @@ TEST(HestonCalibration, RecoverFromPerturbedStart){
     EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);   // short-end ATM level
     EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);   // skew
     EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-2); // curvature
-    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);  // valley: 10% relative
+    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);  
     EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
-    
+
+    // nfev is the number of evals required.
+    std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
+            << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
+            << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
 }
