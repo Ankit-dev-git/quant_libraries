@@ -156,14 +156,18 @@ TEST(HestonCalibration, CalibrateAtTrueParams){
     auto quotes = make_synthetic_quotes(S0, r, theta_star);
 // Below, we are passing theta_star (final theta) as the initial theta to check if plumnbing works
     auto result = heston_calibration::heston_param_calibration(S0, r, theta_star, quotes);
-    // Started at the optimum: gradient ~0 ⇒ MINPACK may stop with CosinusTooSmall (4).
-    // So check that θ came back unchanged instead of asserting the status.
-    EXPECT_NEAR(result.theta_params_final.v0,    theta_star.v0,    1e-6) << "eigen_code: " << result.eigen_code;
-    EXPECT_NEAR(result.theta_params_final.v_bar, theta_star.v_bar, 1e-6);
-    EXPECT_NEAR(result.theta_params_final.rho,   theta_star.rho,   1e-6);
-    EXPECT_NEAR(result.theta_params_final.kappa, theta_star.kappa, 1e-6);
-    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-6);
-    EXPECT_LT(result.rmse, 1e-6);
+    // Since grids are market-sized (4 Dec), θ* is no longer the functor's exact minimum (different grids
+    // from the generator), so LM moves slightly off θ*. Same tolerances as the recovery tests;
+    // kappa and v_bar relative because the kappa–v_bar direction is the poorly identified one.
+    EXPECT_NEAR(result.theta_params_final.v0,    theta_star.v0,    1e-3) << "eigen_code: " << result.eigen_code;
+    EXPECT_NEAR(result.theta_params_final.v_bar, theta_star.v_bar, 1e-3);
+    EXPECT_NEAR(result.theta_params_final.rho,   theta_star.rho,   1e-3);
+    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);
+    EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
+    // Tolerances reflect a ~1e-5 vol pricing floor: quotes come from Heston-cumulant grids (generator),
+    // the functor prices on grids sized from market vol (BS shape, x2 width). Not a resolution effect:
+    // N = 2048 on both sides left it unchanged (4 Dec). ~0.001 vol points, ~100x below bid-ask.
+    EXPECT_LT(result.rmse, 1e-5);
 }
 
 TEST(HestonCalibration, RecoverFromPerturbedStart){
@@ -177,8 +181,40 @@ TEST(HestonCalibration, RecoverFromPerturbedStart){
 
     // The fit itself: must converge (Eigen codes 1-3) and reproduce the surface.
     EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+    // Since grids are market-sized (4 Dec), θ* is no longer the functor's exact minimum (different grids
+    // from the generator), so LM moves slightly off θ*. Same tolerances as the recovery tests;
+    // kappa and v_bar relative because the kappa–v_bar direction is the poorly identified one.
     EXPECT_LT(result.rmse, 1e-5);
-    EXPECT_LT(result.max_error, 1e-5);
+    EXPECT_LT(result.max_error, 3*1e-5);
+
+    EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);   // short-end ATM level
+    EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);   // skew
+    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-2); // curvature
+    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);  
+    EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
+
+    // nfev is the number of evals required.
+    std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
+            << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
+            << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
+}
+
+TEST(HestonCalibration, RecoverFromFarStart){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    // Start from far from the original theta;
+    heston_calibration::ThetaParams theta_start {.v0 = 0.09, .v_bar = 0.012, .rho = 0.0, .kappa = 0.6, .gamma = 1.15};
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes);
+
+    // The fit itself: must converge (Eigen codes 1-3) and reproduce the surface.
+    EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+    // Since grids are market-sized (4 Dec), θ* is no longer the functor's exact minimum (different grids
+    // from the generator), so LM moves slightly off θ*. Same tolerances as the recovery tests;
+    // kappa and v_bar relative because the kappa–v_bar direction is the poorly identified one.
+    EXPECT_LT(result.rmse, 1e-5);
+    EXPECT_LT(result.max_error, 3*1e-5);
 
     EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);   // short-end ATM level
     EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);   // skew

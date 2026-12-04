@@ -51,18 +51,21 @@ namespace{
         double S0, r;
         int N;
         std::vector<fourier::GridParams> grid_vector;
-        heston_calibration::ThetaParams theta_start;
         std::vector<heston_calibration::OptionQuote> option_quotes;
         
     
     // Constructor
-        HestonModelFunctor(double S0, double r, heston_calibration::ThetaParams theta_start, const std::vector<heston_calibration::OptionQuote>& option_quotes, int N = 1024) 
-        : S0{S0}, r{r}, N{N}, theta_start{theta_start}, option_quotes{option_quotes}{
+        HestonModelFunctor(double S0, double r, const std::vector<heston_calibration::OptionQuote>& option_quotes, int N = 1024) 
+        : S0{S0}, r{r}, N{N}, option_quotes{option_quotes}{
             for (const auto& quote: option_quotes){
-                fourier::HestonParams heston_params {.S_0 = S0, .T = quote.T, .r = r, .kappa = theta_start.kappa, .gamma = theta_start.gamma, .v_bar = theta_start.v_bar, 
-                    .v0 = theta_start.v0, .rho = theta_start.rho};
-                fourier::CharacteristicFuncResult result_heston = fourier::charac_func_Heston(heston_params);
-                fourier::GridParams grid_param = fourier::build_grid(result_heston, quote.K, fourier::default_L, N);
+                
+            // Instead of using theta_start to build a heston CF and then build grid, we use quote vol to build a BS CF and then pass that to the grid
+            // This is done to prevent the quote grid from being too narrow which can happen in case initial vol is far from actual vol and this led to narrowing of grid
+            // A narrow grid might lead to actual X values lying outside the density window.
+            // Trade-off: robust to any start / trial θ, but adds a ~1e-5 vol floor vs the Heston-grid quotes.
+                fourier::BlackScholes_params bs_params {.S_0 = S0, .r = r, .sigma = quote.vol*2, .T = quote.T};
+                fourier::CharacteristicFuncResult result_bs = fourier::charac_func_BS(bs_params);
+                fourier::GridParams grid_param = fourier::build_grid(result_bs, quote.K, fourier::default_L, N);
                 grid_vector.push_back(grid_param);
             }
         }
@@ -99,9 +102,13 @@ namespace{
                 iv::vol_solver_result implied_vol;
                 if (K >= F){
                     price = put_price + S0 - K*std::exp(-r*heston_params.T);
+                    if (price < 0 || !std::isfinite(price))
+                        return -1;
                     implied_vol = iv::vol_solver(S0, K, heston_params.T, r, price, iv::sigma_initial_guess(price, S0, heston_params.T), OptionType::call);
                 }
                 else{
+                    if (put_price < 0 || !std::isfinite(put_price))
+                        return -1;
                     implied_vol = iv::vol_solver(S0, K, heston_params.T, r, put_price, iv::sigma_initial_guess(put_price, S0, heston_params.T), OptionType::put);
                 }
 
@@ -130,7 +137,7 @@ heston_calibration::HestonCalResult heston_calibration::heston_param_calibration
     assert(std::abs(x_back_to_theta_params(params).gamma - theta_params_start.gamma) < 1e-12);
     assert(std::abs(x_back_to_theta_params(params).kappa - theta_params_start.kappa) < 1e-12);
 
-    HestonModelFunctor functor (S0, r, theta_params_start, vol_quotes);
+    HestonModelFunctor functor (S0, r, vol_quotes);
     Eigen::NumericalDiff<HestonModelFunctor> numerical_diff{functor};
     Eigen::LevenbergMarquardt<Eigen::NumericalDiff<HestonModelFunctor>> lm{numerical_diff};
     
