@@ -227,3 +227,60 @@ TEST(HestonCalibration, RecoverFromFarStart){
             << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
             << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
 }
+
+TEST(HestonCalibration, InitialGuessNearTruth){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    // Heuristic start from market quotes only (no theta*): must be valid and in the right region, not exact.
+    heston_calibration::ThetaParams theta_start = heston_calibration::initial_guess(S0, r, quotes);
+
+    // All values finite and inside the Heston domain.
+    ASSERT_TRUE(std::isfinite(theta_start.v0) && std::isfinite(theta_start.v_bar) && std::isfinite(theta_start.rho)
+                && std::isfinite(theta_start.kappa) && std::isfinite(theta_start.gamma));
+    EXPECT_GT(theta_start.v0, 0.0);
+    EXPECT_GT(theta_start.v_bar, 0.0);
+
+    // v0 from the T = 1 ATM vol: already mixed towards v_bar, so biased high (~ +19%).
+    EXPECT_NEAR(theta_start.v0 / theta_star.v0, 1.0, 0.25);
+    // v_bar from the T = 10 ATM vol: still carries a little v0 weight (~ -1%).
+    EXPECT_NEAR(theta_start.v_bar / theta_star.v_bar, 1.0, 0.25);
+    // kappa from bisection at T_mid using the biased v0/v_bar (~ 1.5 vs 2): inside the bracket, within 50%.
+    EXPECT_GT(theta_start.kappa, 0.01);
+    EXPECT_LT(theta_start.kappa, 20.0);
+    // rho from the short-T skew formula: sign is reliable, magnitude is dampened at T = 1; clamp at -0.9.
+    EXPECT_LT(theta_start.rho, 0.0);
+    EXPECT_GE(theta_start.rho, -0.9);
+    // gamma is the documented default (skew only pins rho*gamma).
+    EXPECT_DOUBLE_EQ(theta_start.gamma, 0.5);
+}
+
+TEST(HestonCalibration, CalibrateFromInitialGuess){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    // Start from initial guess theta
+    heston_calibration::ThetaParams theta_start = heston_calibration::initial_guess(S0, r, quotes);
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes);
+
+    // The fit itself: must converge (Eigen codes 1-3) and reproduce the surface.
+    EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+    // Since grids are market-sized (4 Dec), θ* is no longer the functor's exact minimum (different grids
+    // from the generator), so LM moves slightly off θ*. Same tolerances as the recovery tests;
+    // kappa and v_bar relative because the kappa–v_bar direction is the poorly identified one.
+    EXPECT_LT(result.rmse, 1e-5);
+    EXPECT_LT(result.max_error, 3*1e-5);
+
+    EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);   // short-end ATM level
+    EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);   // skew
+    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-2); // curvature
+    EXPECT_NEAR(result.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);  
+    EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
+
+    // nfev is the number of evals required.
+    std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
+            << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
+            << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
+}

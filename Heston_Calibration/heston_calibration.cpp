@@ -8,6 +8,8 @@
 #include <unsupported/Eigen/NumericalDiff>
 #include <cmath>
 #include <cassert>
+#include <vector>
+#include <map>
 
 // Residual functor (data + constructor). Defined only in this .cpp, in an
 // anonymous namespace, so Eigen stays a PRIVATE dependency and never
@@ -122,6 +124,85 @@ namespace{
     };
 
     
+}
+
+heston_calibration::ThetaParams heston_calibration::initial_guess(double S0, double r, const std::vector<heston_calibration::OptionQuote>& quotes){
+    if (std::empty(quotes))
+        throw std::invalid_argument("Quotes cannot be empty");
+    std::map<double, std::vector<heston_calibration::OptionQuote>> quotes_by_T;
+    for (const auto& quote:quotes)
+        quotes_by_T[quote.T].push_back(quote);
+    if (quotes_by_T.size()<3)
+        throw std::invalid_argument("Quotes should have atleast 3 unique T for estimating the initial guess!");
+
+    if (quotes_by_T.begin()->second.size()<3)
+        throw std::invalid_argument("Quotes should have atleast 3 unique K for shortest maturiy T for estimating the initial guess!");
+
+    std::map<double, heston_calibration::OptionQuote> ATMquote_nearest_K_perT;
+    for (const auto& [T, quotes_T] : quotes_by_T){
+        double F = S0*std::exp(r*T);
+        auto min_k = std::min_element(quotes_T.begin(), quotes_T.end(), 
+        [F](const heston_calibration::OptionQuote& a, const heston_calibration::OptionQuote& b){
+            return std::abs(std::log(a.K/F)) < std::abs(std::log(b.K/F));
+        });
+        ATMquote_nearest_K_perT[T] =  (*min_k);
+    }
+
+    heston_calibration::ThetaParams theta_guess;
+
+    theta_guess.v0 = ATMquote_nearest_K_perT.begin()->second.vol*ATMquote_nearest_K_perT.begin()->second.vol;
+    theta_guess.v_bar = ATMquote_nearest_K_perT.rbegin()->second.vol * ATMquote_nearest_K_perT.rbegin()->second.vol;
+
+    heston_calibration::OptionQuote T_mid = (*std::next(ATMquote_nearest_K_perT.begin(), ATMquote_nearest_K_perT.size()/2)).second;
+    const double target = T_mid.vol * T_mid.vol;
+
+    // kappa: solve mixing formula v_bar + (v0 - v_bar)(1 - e^{-kT})/(kT) = sigma_ATM(T_mid)^2 by bisection.
+    // Root exists only if target lies strictly between v0 and v_bar; otherwise documented fallback kappa = 1.5.
+    theta_guess.kappa = 1.5;
+    if ((target - theta_guess.v0) * (target - theta_guess.v_bar) < 0) {
+        auto g_kappa = [T_mid, theta_guess, target](double kappa) {
+            return theta_guess.v_bar
+                 + (theta_guess.v0 - theta_guess.v_bar) * (1.0 - std::exp(-kappa * T_mid.T)) / (kappa * T_mid.T)
+                 - target;
+        };
+        
+        double kappa_lo = 0.01, kappa_hi = 20.0;
+        double g_lo = g_kappa(kappa_lo);
+        if (g_lo * g_kappa(kappa_hi) < 0) {          // root inside the bracket
+            for (int i = 0; i < 60; i++) {
+                double kappa_mid = 0.5 * (kappa_lo + kappa_hi);
+                double g_mid = g_kappa(kappa_mid);
+                if (g_lo * g_mid <= 0) {
+                    kappa_hi = kappa_mid;
+                } else {
+                    kappa_lo = kappa_mid;
+                    g_lo = g_mid;
+                }
+            }
+            theta_guess.kappa = 0.5 * (kappa_lo + kappa_hi);
+        }
+    }
+
+    // rho from the short-maturity skew: d sigma / dk ~ rho*gamma/(4 sigma), k = ln(K/F) (short-T approximation).
+    const auto& [T_min, quotes_min] = *quotes_by_T.begin();
+    const double F_min = S0 * std::exp(r * T_min);
+    std::vector<std::pair<double, double>> smile_min;   // (k, vol), sorted by k
+    for (const auto& quote : quotes_min)
+        smile_min.emplace_back(std::log(quote.K / F_min), quote.vol);
+    std::sort(smile_min.begin(), smile_min.end());
+
+    auto atm_it = std::min_element(smile_min.begin(), smile_min.end(),
+        [](const auto& a, const auto& b) { return std::abs(a.first) < std::abs(b.first); });
+    std::size_t atm_idx = static_cast<std::size_t>(std::distance(smile_min.begin(), atm_it));
+    std::size_t lo_idx = (atm_idx == 0) ? 0 : atm_idx - 1;                          // one-sided at the edges
+    std::size_t hi_idx = (atm_idx == smile_min.size() - 1) ? atm_idx : atm_idx + 1;
+    const double slope = (smile_min[hi_idx].second - smile_min[lo_idx].second)
+                       / (smile_min[hi_idx].first - smile_min[lo_idx].first);
+
+    theta_guess.gamma = 0.5;   // documented default: slope only pins rho*gamma
+    theta_guess.rho = std::clamp(4.0 * std::sqrt(theta_guess.v0) * slope / theta_guess.gamma, -0.9, 0.9);
+
+    return theta_guess;
 }
 
 
