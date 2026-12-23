@@ -10,6 +10,7 @@
 #include <cassert>
 #include <vector>
 #include <map>
+#include <algorithm>
 
 // Residual functor (data + constructor). Defined only in this .cpp, in an
 // anonymous namespace, so Eigen stays a PRIVATE dependency and never
@@ -117,7 +118,7 @@ namespace{
                 if (implied_vol.status != iv::IVstatus::converged)
                     return -1;
 
-                fvec[i] =  implied_vol.vol - option_quotes[i].vol;
+                fvec[i] =  option_quotes[i].weight*(implied_vol.vol - option_quotes[i].vol);
             }
             return 0;
         }
@@ -165,7 +166,7 @@ heston_calibration::ThetaParams heston_calibration::initial_guess(double S0, dou
                  + (theta_guess.v0 - theta_guess.v_bar) * (1.0 - std::exp(-kappa * T_mid.T)) / (kappa * T_mid.T)
                  - target;
         };
-        
+
         double kappa_lo = 0.01, kappa_hi = 20.0;
         double g_lo = g_kappa(kappa_lo);
         if (g_lo * g_kappa(kappa_hi) < 0) {          // root inside the bracket
@@ -210,6 +211,9 @@ heston_calibration::HestonCalResult heston_calibration::heston_param_calibration
                             const std::vector<heston_calibration::OptionQuote>& vol_quotes){
     if (vol_quotes.empty())
         throw std::invalid_argument("Vol quotations cannot be empty");
+    if (std::any_of(vol_quotes.begin(), vol_quotes.end(), [](const heston_calibration::OptionQuote& q ){
+        return (q.weight<=0 || !std::isfinite(q.weight));}))
+            throw std::invalid_argument("Vol wieghts should be finite and positive!");
     Eigen::VectorXd params (5);
     params = theta_param_to_x(theta_params_start);
     assert(std::abs(x_back_to_theta_params(params).v0 - theta_params_start.v0) < 1e-12);
@@ -234,8 +238,17 @@ heston_calibration::HestonCalResult heston_calibration::heston_param_calibration
 
     calibrated_result.eigen_code = eigen_code;
     calibrated_result.nfev = lm.nfev;
-    calibrated_result.rmse = lm.fnorm/std::sqrt(vol_quotes.size());
-    calibrated_result.max_error = lm.fvec.cwiseAbs().maxCoeff();
+
+    double sum_sqr_error {0.0}, max_error{0.0};
+    for (int i = 0; i< static_cast<int>(vol_quotes.size()); ++i){
+        double unweighted_error = lm.fvec[i]/vol_quotes[i].weight;
+        sum_sqr_error += unweighted_error*unweighted_error;
+        if (std::abs(unweighted_error) > max_error)
+            max_error = std::abs(unweighted_error);
+    }
+
+    calibrated_result.rmse = std::sqrt(sum_sqr_error)/std::sqrt(vol_quotes.size());
+    calibrated_result.max_error = max_error;
 
     if (eigen_code == 1 || eigen_code == 2 || eigen_code == 3)
         calibrated_result.final_status = CalibrationStatus::converged;

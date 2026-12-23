@@ -14,7 +14,8 @@ namespace heston_calibration{
     struct OptionQuote{
         double K,
             T,
-            vol;
+            vol,
+            weight = 1.0;
     };
 
     struct HestonCalResult{
