@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <optional>
 
 namespace heston_calibration{
     enum class CalibrationStatus{converged, max_evaluations, failed};
@@ -27,5 +28,5 @@ namespace heston_calibration{
 
     [[nodiscard]] ThetaParams initial_guess(double S0, double r, const std::vector<OptionQuote>& quotes);
     
-    HestonCalResult heston_param_calibration(double S0, double r, ThetaParams theta_params_initial, const std::vector<OptionQuote>& vol_quotes);
+    HestonCalResult heston_param_calibration(double S0, double r, ThetaParams theta_params_initial, const std::vector<OptionQuote>& vol_quotes, std::optional<double> fixed_kappa = std::nullopt);
 }

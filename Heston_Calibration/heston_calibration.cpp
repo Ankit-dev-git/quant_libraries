@@ -17,49 +17,56 @@
 // appears in the public header.
 namespace{
     
-    Eigen::VectorXd theta_param_to_x(const heston_calibration::ThetaParams& theta_params){
+    Eigen::VectorXd theta_param_to_x(const heston_calibration::ThetaParams& theta_params, std::optional<double> fixed_kappa){
     // Checking for bad inputs
         if (theta_params.v0 <= 0 || theta_params.v_bar <= 0 || theta_params.gamma <=0 or theta_params.kappa <= 0 || std::abs(theta_params.rho) >= 1)
             throw std::invalid_argument("v0, v_bar, gamma and kappa should be positive and rho between -1 and +1!");
         if (!std::isfinite(theta_params.v0) || !std::isfinite(theta_params.v_bar) || !std::isfinite(theta_params.gamma) || !std::isfinite(theta_params.kappa) || !std::isfinite(theta_params.rho))
             throw std::invalid_argument ("v0, v_bar, rho, kappa and gamma must be finite!");
 
-        Eigen::VectorXd params(5);
+        Eigen::VectorXd params(fixed_kappa.has_value() ? 4 : 5);
+
+        int index = 0;
     // ThetaParams field order: 0 = v0, 1 = v_bar, 2 = rho, 3 = kappa, 4 = gamma.
     // v0 = e^(x_v0); thus x_v0 = ln(v0)
-        params(0) = std::log(theta_params.v0);
-        params(1) = std::log(theta_params.v_bar);
+        params(index++) = std::log(theta_params.v0);
+        params(index++) = std::log(theta_params.v_bar);
     // rho = tanh(x_rho); x_rho = tanh inverse (rho)
-        params(2) = std::atanh(theta_params.rho);
-        params(3) = std::log(theta_params.kappa);
-        params(4) = std::log(theta_params.gamma);
+        params(index++) = std::atanh(theta_params.rho);
+        
+        if (!fixed_kappa.has_value())
+            params(index++) = std::log(theta_params.kappa);
+        params(index) = std::log(theta_params.gamma);
     
     // params will act as the initial x_values for each parameters. Due to transformation, the x_values can be any number in the R-space;
         return params;
     }
 
-    heston_calibration::ThetaParams x_back_to_theta_params(const Eigen::VectorXd& params){
+    heston_calibration::ThetaParams x_back_to_theta_params(const Eigen::VectorXd& params, std::optional<double> fixed_kappa){
         heston_calibration::ThetaParams theta_params;
     // v0 = e^(x_v0);
-        theta_params.v0 = std::exp(params(0));
-        theta_params.v_bar = std::exp(params(1));
-        theta_params.rho = std::tanh(params(2));
-        theta_params.kappa = std::exp(params(3));
-        theta_params.gamma = std::exp(params(4));
+        int index = 0;
+        theta_params.v0 = std::exp(params(index++));
+        theta_params.v_bar = std::exp(params(index++));
+
+        theta_params.rho = std::tanh(params(index++));
+        theta_params.kappa = fixed_kappa.has_value() ? *fixed_kappa : std::exp(params(index++));
+        theta_params.gamma = std::exp(params(index));
     
     // This will convert back the x-values to theta_params form so our input and output of model always stays in theta parameters form and transformation happens inside the code;
         return theta_params;
     }
     struct HestonModelFunctor{
         double S0, r;
+        std::optional<double> fixed_kappa;
         int N;
         std::vector<fourier::GridParams> grid_vector;
         std::vector<heston_calibration::OptionQuote> option_quotes;
         
     
     // Constructor
-        HestonModelFunctor(double S0, double r, const std::vector<heston_calibration::OptionQuote>& option_quotes, int N = 1024) 
-        : S0{S0}, r{r}, N{N}, option_quotes{option_quotes}{
+        HestonModelFunctor(double S0, double r, const std::vector<heston_calibration::OptionQuote>& option_quotes, std::optional<double> fixed_kappa, int N = 1024) 
+        : S0{S0}, r{r}, fixed_kappa{fixed_kappa}, N{N}, option_quotes{option_quotes}{
             for (const auto& quote: option_quotes){
                 
             // Instead of using theta_start to build a heston CF and then build grid, we use quote vol to build a BS CF and then pass that to the grid
@@ -81,7 +88,7 @@ namespace{
         static constexpr int ValuesAtCompileTime = Eigen::Dynamic;
 
         int inputs() const{
-            return 5;
+            return (fixed_kappa.has_value() ? 4:5) ;
         }
         
         int values() const{
@@ -90,7 +97,7 @@ namespace{
 
 
         int operator()(const InputType& params, ValueType& fvec) const {
-            heston_calibration::ThetaParams theta_params = x_back_to_theta_params(params);
+            heston_calibration::ThetaParams theta_params = x_back_to_theta_params(params, fixed_kappa);
             for (int i = 0; i<static_cast<int>(option_quotes.size()); ++i){
             // ThetaParams field order: 0 = v0, 1 = v_bar, 2 = rho, 3 = kappa, 4 = gamma. Params doesnt recognize by name, only by order. 
             // This order is set where theta_start is packed in heston_param_calibration
@@ -208,21 +215,25 @@ heston_calibration::ThetaParams heston_calibration::initial_guess(double S0, dou
 
 
 heston_calibration::HestonCalResult heston_calibration::heston_param_calibration(double S0, double r, heston_calibration::ThetaParams theta_params_start, 
-                            const std::vector<heston_calibration::OptionQuote>& vol_quotes){
+                            const std::vector<heston_calibration::OptionQuote>& vol_quotes, std::optional<double> fixed_kappa){
     if (vol_quotes.empty())
         throw std::invalid_argument("Vol quotations cannot be empty");
     if (std::any_of(vol_quotes.begin(), vol_quotes.end(), [](const heston_calibration::OptionQuote& q ){
         return (q.weight<=0 || !std::isfinite(q.weight));}))
             throw std::invalid_argument("Vol wieghts should be finite and positive!");
-    Eigen::VectorXd params (5);
-    params = theta_param_to_x(theta_params_start);
-    assert(std::abs(x_back_to_theta_params(params).v0 - theta_params_start.v0) < 1e-12);
-    assert(std::abs(x_back_to_theta_params(params).v_bar - theta_params_start.v_bar) < 1e-12);
-    assert(std::abs(x_back_to_theta_params(params).rho - theta_params_start.rho) < 1e-12);
-    assert(std::abs(x_back_to_theta_params(params).gamma - theta_params_start.gamma) < 1e-12);
-    assert(std::abs(x_back_to_theta_params(params).kappa - theta_params_start.kappa) < 1e-12);
+    if (fixed_kappa.has_value() && (!std::isfinite(*fixed_kappa) || fixed_kappa<=0))
+        throw std::invalid_argument("fixed kappa must be finite and positive if it has value");
 
-    HestonModelFunctor functor (S0, r, vol_quotes);
+    Eigen::VectorXd params (fixed_kappa.has_value() ? 4:5);
+    params = theta_param_to_x(theta_params_start, fixed_kappa);
+    assert(std::abs(x_back_to_theta_params(params, fixed_kappa).v0 - theta_params_start.v0) < 1e-12);
+    assert(std::abs(x_back_to_theta_params(params, fixed_kappa).v_bar - theta_params_start.v_bar) < 1e-12);
+    assert(std::abs(x_back_to_theta_params(params, fixed_kappa).rho - theta_params_start.rho) < 1e-12);
+    assert(std::abs(x_back_to_theta_params(params, fixed_kappa).gamma - theta_params_start.gamma) < 1e-12);
+    assert(fixed_kappa.has_value() ? std::abs(x_back_to_theta_params(params, fixed_kappa).kappa - *fixed_kappa) < 1e-12
+    : std::abs(x_back_to_theta_params(params, fixed_kappa).kappa - theta_params_start.kappa) < 1e-12);
+
+    HestonModelFunctor functor (S0, r, vol_quotes, fixed_kappa);
     Eigen::NumericalDiff<HestonModelFunctor> numerical_diff{functor};
     Eigen::LevenbergMarquardt<Eigen::NumericalDiff<HestonModelFunctor>> lm{numerical_diff};
     
@@ -234,7 +245,7 @@ heston_calibration::HestonCalResult heston_calibration::heston_param_calibration
 
     int eigen_code = static_cast<int>(status);
     heston_calibration::HestonCalResult calibrated_result;
-    calibrated_result.theta_params_final = x_back_to_theta_params(params);
+    calibrated_result.theta_params_final = x_back_to_theta_params(params, fixed_kappa);
 
     calibrated_result.eigen_code = eigen_code;
     calibrated_result.nfev = lm.nfev;

@@ -284,3 +284,58 @@ TEST(HestonCalibration, CalibrateFromInitialGuess){
             << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
             << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
 }
+
+// One quote (T = 5, ATM-forward) is made wrong by +1 vol point; the other 19 agree on theta_star.
+// Run A gives it weight 0.01: the fit ignores it, recovers theta_star, and misses it by the full point.
+// Run B (control) gives it weight 1: the fit bends towards it, so max error and RMSE are LOWER than in
+// run A, but kappa and gamma move away from theta_star (measured: kappa 2.16, gamma 0.60).
+// Hence the test checks parameter recovery, not which run has the smaller error.
+// It also checks that rmse and max_error are reported unweighted (max error ~0.01, not ~0.0001).
+TEST(HestonCalibration, LowWeightIgnoresBadQuote){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+    const auto bad_quote = quotes.size()/2;
+    quotes[bad_quote].vol += 0.01;
+
+    auto quotes_copy = quotes;
+    quotes_copy[bad_quote].weight = 0.01;
+
+    // Same start for both runs, so the weight is the only difference.
+    heston_calibration::ThetaParams theta_start = heston_calibration::initial_guess(S0, r, quotes);
+
+    auto result_runA = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes_copy); // low weight
+    auto result_runB = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes);      // control: full weight
+
+    auto print_result = [](const char* name, const heston_calibration::HestonCalResult& result){
+        std::cout << name << ": eigen_code " << result.eigen_code << " nfev " << result.nfev
+                  << " rmse " << result.rmse << " max_err " << result.max_error
+                  << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar
+                  << " rho " << result.theta_params_final.rho << " kappa " << result.theta_params_final.kappa
+                  << " gamma " << result.theta_params_final.gamma << '\n';
+    };
+    print_result("runA", result_runA);
+    print_result("runB", result_runB);
+
+    EXPECT_EQ(result_runA.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result_runA.eigen_code;
+    EXPECT_EQ(result_runB.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result_runB.eigen_code;
+
+    // Run A stays on the true surface, so the bad quote still misses by the full point.
+    // Errors are reported unweighted: rmse = sqrt(0.01^2 / 20) = 0.002236.
+    EXPECT_NEAR(result_runA.max_error, 0.01, 1e-4);
+    EXPECT_NEAR(result_runA.rmse, 0.002236, 2e-5);
+
+    // Run A recovers theta_star; same tolerances as the recovery tests.
+    EXPECT_NEAR(result_runA.theta_params_final.v0,  theta_star.v0,  1e-3);
+    EXPECT_NEAR(result_runA.theta_params_final.rho, theta_star.rho, 1e-3);
+    EXPECT_NEAR(result_runA.theta_params_final.gamma, theta_star.gamma, 1e-2);
+    EXPECT_NEAR(result_runA.theta_params_final.kappa / theta_star.kappa, 1.0, 0.10);
+    EXPECT_NEAR(result_runA.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10);
+
+    // At full weight the same quote pulls theta away, so the weight is what protects run A.
+    EXPECT_GT(std::abs(result_runB.theta_params_final.kappa - theta_star.kappa),
+              std::abs(result_runA.theta_params_final.kappa - theta_star.kappa));
+    EXPECT_GT(std::abs(result_runB.theta_params_final.gamma - theta_star.gamma),
+              std::abs(result_runA.theta_params_final.gamma - theta_star.gamma));
+}
