@@ -339,3 +339,69 @@ TEST(HestonCalibration, LowWeightIgnoresBadQuote){
     EXPECT_GT(std::abs(result_runB.theta_params_final.gamma - theta_star.gamma),
               std::abs(result_runA.theta_params_final.gamma - theta_star.gamma));
 }
+
+// kappa held fixed at its true value (2.0): the other four parameters must still be recovered.
+// The start comes from initial_guess, whose kappa (~0.76) is far from 2, so getting back exactly 2
+// proves the fixed value was used. With kappa free, LM lands at 1.9973 instead.
+TEST(HestonCalibration, FixedKappaAtTruth){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    heston_calibration::ThetaParams theta_start = heston_calibration::initial_guess(S0, r, quotes);
+    // Fixed at the true value, so theta_star is still reachable.
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes, 2.0);
+
+    // Must converge (Eigen codes 1-3) and reproduce the surface down to the pricing floor (~5e-6 vol),
+    // which comes from the quotes and the calibrator using different Fourier grids.
+    EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+    EXPECT_LT(result.rmse, 1e-5);
+    EXPECT_LT(result.max_error, 3*1e-5);
+
+    // Exact: the fixed value is returned as given, never passed through log/exp.
+    EXPECT_DOUBLE_EQ(result.theta_params_final.kappa, 2.0);
+
+    // The four free parameters, same tolerances as the recovery tests.
+    EXPECT_NEAR(result.theta_params_final.v0,  theta_star.v0,  1e-3);           // short-end ATM level
+    EXPECT_NEAR(result.theta_params_final.v_bar / theta_star.v_bar, 1.0, 0.10); // long-end ATM level
+    EXPECT_NEAR(result.theta_params_final.rho, theta_star.rho, 1e-3);           // skew
+    EXPECT_NEAR(result.theta_params_final.gamma, theta_star.gamma, 1e-2);       // curvature
+
+    // Measured 23 Dec 2026 (Release): eigen_code 3, nfev 31, rmse 5.88e-6, max_err 1.31e-5
+    // v0 0.03002, v_bar 0.03981, rho -0.6992, gamma 0.5760
+    // RMSE is slightly above the free-kappa fit (5.37e-6): one parameter fewer to absorb the grid mismatch.
+    std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
+            << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
+            << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
+}
+
+// Wrong kappa: gamma rises and v_bar falls to compensate. The misfit is clear against the ~5e-6
+// pricing floor (> 1e-4) but small in market terms (< 2e-3), so RMSE alone would not expose it in noisy quotes.
+TEST(HestonCalibration, WrongFixedKappaAbsorbedByGammaAndVbar){
+    constexpr double S0 = 100, r = 0.05;
+    heston_calibration::ThetaParams theta_star {.v0 = 0.03, .v_bar = 0.0398, .rho = -0.7, .kappa = 2, .gamma = 0.5751};
+    auto quotes = make_synthetic_quotes(S0, r, theta_star);
+
+    // Start from initial guess theta
+    heston_calibration::ThetaParams theta_start = heston_calibration::initial_guess(S0, r, quotes);
+    // Kappa is fixed at 4.0 which will make other parameters adjust to minimize RMSE
+    auto result = heston_calibration::heston_param_calibration(S0, r, theta_start, quotes, 4.0);
+
+    // The fit itself: must converge (Eigen codes 1-3) and reproduce the surface.
+    EXPECT_EQ(result.final_status, heston_calibration::CalibrationStatus::converged) << "eigen_code: " << result.eigen_code;
+
+    EXPECT_LT(result.rmse, 2e-3);
+    EXPECT_GT(result.rmse, 1e-4);
+
+    EXPECT_GT(result.theta_params_final.gamma/theta_star.gamma, 1.0); // curvature
+    EXPECT_DOUBLE_EQ(result.theta_params_final.kappa, 4.0);  
+    EXPECT_LT(result.theta_params_final.v_bar / theta_star.v_bar, 1.0);
+
+    // Measured 23 Dec 2026 (Release): eigen_code 1, nfev 31, rmse 9.43e-4, max_err 2.06e-3
+    // v0 0.0311, v_bar 0.0386, rho -0.677, kappa 4 (fixed), gamma 1.02
+    // With kappa held at twice its true value, gamma nearly doubles (0.575 -> 1.02) and v_bar falls (0.0398 -> 0.0386) to compensate, leaving a misfit of only ~9 bp of vol. 
+    // That is ~175x the pricing floor (RMSE seen at kappa = 2 is 5.4e-6), but would be hard to see inside a typical bid-ask, so a small RMSE does not prove kappa is right.
+    std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
+            << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
+            << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
+}
