@@ -9,6 +9,8 @@
 #include "characteristic_func.h"
 #include "density_recovery.h"
 #include "grid_builder.h"
+#include "market_quotes.h"
+#include "BS_price.h"
 #include <iostream>
 
 /*
@@ -404,4 +406,15 @@ TEST(HestonCalibration, WrongFixedKappaAbsorbedByGammaAndVbar){
     std::cout << "eigen_code " << result.eigen_code << " nfev " << result.nfev << " rmse " << result.rmse << " max_err " << result.max_error
             << " | v0 " << result.theta_params_final.v0 << " v_bar " << result.theta_params_final.v_bar << " rho " << result.theta_params_final.rho
             << " kappa " << result.theta_params_final.kappa << " gamma " << result.theta_params_final.gamma << '\n';
+}
+
+TEST(MarketQuotes, RecoversVolAndWeight){
+    double bid_price = bs::option_price(OptionType::call, 100.0, 105, 0.19, 0, 1, 0);
+    double ask_price = bs::option_price(OptionType::call, 100.0, 105, 0.21, 0, 1, 0);
+    heston_calibration::MarketQuote market_quote {.T = 1.0, .K_scaled = 105,  .bid_scaled = bid_price, .ask_scaled = ask_price, .type = OptionType::call};
+    std::optional<heston_calibration::OptionQuote> option_quote = heston_calibration::creating_optionquote_from_market_quote(market_quote);
+
+    ASSERT_TRUE(option_quote.has_value());
+    EXPECT_NEAR((*option_quote).vol, 0.2, 1e-3); // Given bid has 0.19 and ask has 0.21 vol, option vol obtained through mid should be near 0.20
+    EXPECT_NEAR((*option_quote).weight, 50, 0.5); // Given weight would be 1/(0.21-0.19) = 1/0.02 = 50.0
 }
