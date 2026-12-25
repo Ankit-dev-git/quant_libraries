@@ -63,6 +63,9 @@ namespace{
         std::vector<fourier::GridParams> grid_vector;
         std::vector<heston_calibration::OptionQuote> option_quotes;
         
+        // A trial theta can give a quote no valid implied vol. Charge a 100-vol-point error so LM
+        // rejects the step and tries a shorter one; returning -1 would make Eigen abort the whole fit.
+        static constexpr double failed_quote_error = 1.0;
     
     // Constructor
         HestonModelFunctor(double S0, double r, const std::vector<heston_calibration::OptionQuote>& option_quotes, std::optional<double> fixed_kappa, int N = 1024) 
@@ -112,18 +115,25 @@ namespace{
                 iv::vol_solver_result implied_vol;
                 if (K >= F){
                     price = put_price + S0 - K*std::exp(-r*heston_params.T);
-                    if (price < 0 || !std::isfinite(price))
-                        return -1;
+                    if (price < 0 || !std::isfinite(price)){
+                        fvec[i] = option_quotes[i].weight * failed_quote_error;
+                        continue;
+                    }
                     implied_vol = iv::vol_solver(S0, K, heston_params.T, r, price, iv::sigma_initial_guess(price, S0, heston_params.T), OptionType::call);
                 }
                 else{
-                    if (put_price < 0 || !std::isfinite(put_price))
-                        return -1;
+                    if (put_price < 0 || !std::isfinite(put_price)){
+                        fvec[i] = option_quotes[i].weight * failed_quote_error;
+                        continue;
+                    }
                     implied_vol = iv::vol_solver(S0, K, heston_params.T, r, put_price, iv::sigma_initial_guess(put_price, S0, heston_params.T), OptionType::put);
                 }
 
-                if (implied_vol.status != iv::IVstatus::converged)
-                    return -1;
+                if (implied_vol.status != iv::IVstatus::converged){
+                    fvec[i] = option_quotes[i].weight * failed_quote_error;
+                    continue;
+                }
+                    
 
                 fvec[i] =  option_quotes[i].weight*(implied_vol.vol - option_quotes[i].vol);
             }
@@ -253,9 +263,11 @@ heston_calibration::HestonCalResult heston_calibration::heston_param_calibration
     double sum_sqr_error {0.0}, max_error{0.0};
     for (int i = 0; i< static_cast<int>(vol_quotes.size()); ++i){
         double unweighted_error = lm.fvec[i]/vol_quotes[i].weight;
+        calibrated_result.errors.push_back(unweighted_error);
         sum_sqr_error += unweighted_error*unweighted_error;
         if (std::abs(unweighted_error) > max_error)
             max_error = std::abs(unweighted_error);
+        
     }
 
     calibrated_result.rmse = std::sqrt(sum_sqr_error)/std::sqrt(vol_quotes.size());

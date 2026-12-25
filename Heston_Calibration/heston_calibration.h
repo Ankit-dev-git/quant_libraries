@@ -24,6 +24,7 @@ namespace heston_calibration{
         double max_error {0}, rmse {0};
         CalibrationStatus final_status {CalibrationStatus::failed};
         int nfev {0}, eigen_code {-1}; // Eigen code of -1 states  the eigen module did not run.
+        std::vector<double> errors;
     };
 
     [[nodiscard]] ThetaParams initial_guess(double S0, double r, const std::vector<OptionQuote>& quotes);
