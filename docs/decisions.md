@@ -174,3 +174,13 @@
   - 4·P_2N − P_N = 3P + 0·dx² − (3/4)·d·dx⁴ + …  =>  P_R = (4·P_2N − P_N)/3 = P − (1/4)·d·dx⁴ + … . This ensures P_R converges to P at dx^4.
   The dx² error cancels exactly, leaving O(dx⁴) — no analytical price needed.
 - **Consequence:** Two density recoveries per price (N and 2N, ~1.5× the cost of 2N alone). Only valid when the error is a clean O(dx²): it breaks if ln K is not on a node or if truncation/wrap-around error dominates.
+
+## 25 Dec 2026 — Failed trial steps in the Heston market calibration
+
+- **Context:** Heston calibration to market data for one of the three starting guesses failed and returned the initial theta set and unoptimized RMSE with eigen code 9.
+- **Options:**
+  1. Remove the theta set which failed from the multi-start sets of theta
+  2. Investigate the reason behind the LM optimization not working and resolve the issue
+- **Decision:** Option 2 - investigated and found that operator() returned -1 when the price of an option couldn't be inverted to an implied vol. Instead of returning -1, changed operator() to return a large error of 100 vol points for that option.
+- **Why:** Returning -1 stopped the whole fit. The large error raises the total cost, so LM rejects that step and tries a smaller one.
+- **Consequence:** All three starting guesses now reach the same fit; a very bad guess can still fail. Cost: the substitute error is constant, so if many options fail at once, the optimizer can't tell which direction to move. Also, due to the smaller steps forced on the optimizer, the calibration might take more time.
