@@ -1,6 +1,7 @@
 add_library(payoff
     payoff.cpp
     barrier_payoff.cpp
+    payoff_factory.cpp
 )
 
 target_include_directories(payoff PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

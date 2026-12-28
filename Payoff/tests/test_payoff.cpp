@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "payoff.h"
 #include "barrier_payoff.h"
+#include "payoff_factory.h"
 #include <vector>
 #include <utility>
 #include <memory>
@@ -51,4 +52,24 @@ TEST(Payoff, DownBarrier){
 
     payoffs::BarrierPayoff barrier_down_out (payoffs::Direction::down, payoffs::Type::out, 90.0, std::make_unique<payoffs::PutPayoff> (100));
     EXPECT_DOUBLE_EQ(barrier_down_out.evaluate(path), 0.0);
+}
+
+TEST(Payoff, UpAndOutCall){
+    std::vector<double> spots1 {100, 115, 110}, spots2 {100, 125, 110};
+    payoffs::Path path1 {.spots = spots1, .step_variance = {}}, path2 {.spots = spots2, .step_variance = {}};
+    auto barrier_ptr = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}});
+    EXPECT_DOUBLE_EQ(barrier_ptr->evaluate(path1), 10);
+    EXPECT_DOUBLE_EQ(barrier_ptr->evaluate(path2), 0);
+}
+
+TEST(Payoff, CallingBarrierPayoffWithoutLevel){
+    std::vector<double> spots1 {100, 115, 110};
+    payoffs::Path path1 {.spots = spots1, .step_variance = {}};
+    EXPECT_THROW(payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K {100.0}}), std::invalid_argument);
+}
+
+TEST(Payoff, UnknownName){
+    std::vector<double> spots1 {100, 115, 110};
+    payoffs::Path path1 {.spots = spots1, .step_variance = {}};
+    EXPECT_THROW(payoffs::make_payoff("up_out_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}}), std::invalid_argument);
 }
