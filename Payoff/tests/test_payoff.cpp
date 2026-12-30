@@ -54,7 +54,7 @@ TEST(Payoff, DownBarrier){
     EXPECT_DOUBLE_EQ(barrier_down_out.evaluate(path), 0.0);
 }
 
-TEST(Payoff, UpAndOutCall){
+TEST(Payoff, UpAndOutCallUsingFactory){
     std::vector<double> spots1 {100, 115, 110}, spots2 {100, 125, 110};
     payoffs::Path path1 {.spots = spots1, .step_variance = {}}, path2 {.spots = spots2, .step_variance = {}};
     auto barrier_ptr = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}});

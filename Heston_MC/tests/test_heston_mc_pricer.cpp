@@ -7,6 +7,8 @@
 #include "characteristic_func.h"
 #include "grid_builder.h"
 #include "BS_price.h"
+#include "payoff.h"
+#include "payoff_factory.h"
 #include <stdexcept>
 #include <limits>
 #include <vector>
@@ -53,3 +55,41 @@ TEST(HestonMCPricer, BSReduction){
     EXPECT_NEAR(result1.price, bs_price1, result1.std_error*3);
 }
 
+// With the same seed, both pricers draw the same random numbers, so a call priced
+// through the payoff route must match the old K version exactly. Catches errors in
+// the path simulation (variance not reset per path, log price stored as price),
+// which the in-out parity test cannot see.
+TEST(HestonMCPricerUsingPayoff, NewPricerEqualOldPricer){
+    double K = 100.0;
+    model_params::HestonParams heston_params {.S_0 = 100, .T = 1, .r = 0.05, .kappa = 2, .gamma = 0.5751, .v_bar = 0.0398, .v0 = 0.0398, .rho = -0.7};
+    auto payoff_ptr = payoffs::make_payoff("call", payoffs::PayoffParams{.K = K});
+    heston_mc::HestonMCPricerResult payoff_route_result = heston_mc::heston_mc_pricer(*payoff_ptr, heston_params);
+    double payoff_route_price = payoff_route_result.price;
+
+    heston_mc::HestonMCPricerResult heston_direct_result = heston_mc::heston_mc_pricer(heston_params, K);
+    double heston_direct_price = heston_direct_result.price;
+    
+    EXPECT_DOUBLE_EQ(payoff_route_price, heston_direct_price);
+    EXPECT_DOUBLE_EQ(payoff_route_result.std_error, heston_direct_result.std_error);
+}
+
+// On every path exactly one of knock-in and knock-out pays the call, so in + out = call
+// on the same paths. The tolerance only covers rounding from summing in a different order.
+// Doesn't detect barrier hits missed between time steps, as both sides miss the same ones.
+TEST(HestonMCPricerUsingPayoff, InPlusOutEqualCall){
+    double K = 100.0;
+    model_params::HestonParams heston_params {.S_0 = 100, .T = 1, .r = 0.05, .kappa = 2, .gamma = 0.5751, .v_bar = 0.0398, .v0 = 0.0398, .rho = -0.7};
+    auto call_payoff_ptr = payoffs::make_payoff("call", payoffs::PayoffParams{.K = K});
+    double call_price = heston_mc::heston_mc_pricer(*call_payoff_ptr, heston_params).price;
+    auto up_and_out_call_payoff_ptr = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K = K, .barrier = 110});
+    double up_and_out_call_price = heston_mc::heston_mc_pricer(*up_and_out_call_payoff_ptr, heston_params).price;
+    auto up_and_in_call_payoff_ptr = payoffs::make_payoff("up_and_in_call", payoffs::PayoffParams{.K = K, .barrier = 110});
+    heston_mc::HestonMCPricerResult up_and_in_call_result = heston_mc::heston_mc_pricer(*up_and_in_call_payoff_ptr, heston_params);
+    double up_and_in_call_price = up_and_in_call_result.price;
+    
+    // To confirm that the barrier are hit on some paths
+    EXPECT_GT(up_and_in_call_price, 0.0);
+    // To confirm that the barrier are not hit on some paths
+    EXPECT_GT(up_and_out_call_price, 0.0);
+    EXPECT_NEAR(call_price, up_and_in_call_price + up_and_out_call_price, 1e-10);
+}
