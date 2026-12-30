@@ -62,10 +62,14 @@ TEST(HestonMCPricer, BSReduction){
 TEST(HestonMCPricerUsingPayoff, NewPricerEqualOldPricer){
     double K = 100.0;
     model_params::HestonParams heston_params {.S_0 = 100, .T = 1, .r = 0.05, .kappa = 2, .gamma = 0.5751, .v_bar = 0.0398, .v0 = 0.0398, .rho = -0.7};
+    // Building the product
     auto payoff_ptr = payoffs::make_payoff("call", payoffs::PayoffParams{.K = K});
+
+    // Simulating the model and then using the product built to price
     heston_mc::HestonMCPricerResult payoff_route_result = heston_mc::heston_mc_pricer(*payoff_ptr, heston_params);
     double payoff_route_price = payoff_route_result.price;
 
+    // Pricing the call the vanilla way
     heston_mc::HestonMCPricerResult heston_direct_result = heston_mc::heston_mc_pricer(heston_params, K);
     double heston_direct_price = heston_direct_result.price;
     
@@ -92,4 +96,24 @@ TEST(HestonMCPricerUsingPayoff, InPlusOutEqualCall){
     // To confirm that the barrier are not hit on some paths
     EXPECT_GT(up_and_out_call_price, 0.0);
     EXPECT_NEAR(call_price, up_and_in_call_price + up_and_out_call_price, 1e-10);
+}
+
+// With v0 = v_bar, rho = 0 and almost no vol of vol, variance stays at 0.04 and Heston
+// reduces to Black-Scholes with 20% vol. The continuous up-and-out call must match the
+// exact price 1.1050 within 3 standard errors (about 0.04). The discrete one must be
+// clearly higher, because it misses hits between steps.
+TEST(HestonMCPricerUsingPayoff, BarrierBlackScholesLimit){
+// At gamma = 1e-4, heston impact would come from rho*gamma + O(gamma^2), which is smaller compared to 3*S.E (0.04). 
+// As v0=vbar and gamma is small, the kappa factors impact is zero and the model reduced to BS.
+    model_params::HestonParams heston_params {.S_0 = 100, .T = 1, .r = 0.0, .kappa = 2, .gamma = 1e-4, .v_bar = 0.04, .v0 = 0.0398, .rho = 0};
+    double K = 100;
+
+    auto up_and_out_call_payoff_cont = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K = K, .barrier = 120, .date_pattern = payoffs::Monitoring::continuous});
+    heston_mc::HestonMCPricerResult up_and_out_call_cont_result = heston_mc::heston_mc_pricer(*up_and_out_call_payoff_cont, heston_params, 50000, 50);
+ 
+    auto up_and_out_call_payoff_disc = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K = K, .barrier = 120});
+    heston_mc::HestonMCPricerResult up_and_out_call_disc_result = heston_mc::heston_mc_pricer(*up_and_out_call_payoff_disc, heston_params, 50000, 50);
+
+    EXPECT_NEAR(up_and_out_call_cont_result.price, 1.1050, 3*up_and_out_call_cont_result.std_error);
+    EXPECT_GT(up_and_out_call_disc_result.price - up_and_out_call_cont_result.price, 0.2);
 }

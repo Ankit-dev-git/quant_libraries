@@ -73,3 +73,29 @@ TEST(Payoff, UnknownName){
     payoffs::Path path1 {.spots = spots1, .step_variance = {}};
     EXPECT_THROW(payoffs::make_payoff("up_out_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}}), std::invalid_argument);
 }
+
+// Checks the bridge formula against values computed independently in Python.
+// No point touches 120, so the step-only check would pay out = 16 and in = 0.
+TEST(Payoff, BridgeOnONePath){
+    std::vector<double> spots {118, 117, 116};
+    payoffs::Path path;
+    path.spots = spots;
+    path.step_variance = {0.0008, 0.0008};
+    
+    auto barrier_up_in = payoffs::make_payoff("up_and_in_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}, .date_pattern{payoffs::Monitoring::continuous}});
+    EXPECT_NEAR(barrier_up_in->evaluate(path), 6.747924, 1e-6);
+
+    auto barrier_up_out = payoffs::make_payoff("up_and_out_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}, .date_pattern{payoffs::Monitoring::continuous}});
+    EXPECT_NEAR(barrier_up_out->evaluate(path), 9.252076, 1e-6);
+}
+
+// A continuous barrier needs the variance of every step. Without it, evaluate must throw rather than quietly return the discrete price.
+TEST(Payoff, ContinousNeedsStepVariance){
+    std::vector<double> spots {118, 117, 116};
+    payoffs::Path path;
+    path.spots = spots;
+    
+    auto barrier_up_in = payoffs::make_payoff("up_and_in_call", payoffs::PayoffParams{.K {100.0}, .barrier {120.0}, .date_pattern{payoffs::Monitoring::continuous}});
+    EXPECT_THROW(barrier_up_in->evaluate(path), std::invalid_argument);
+}
+

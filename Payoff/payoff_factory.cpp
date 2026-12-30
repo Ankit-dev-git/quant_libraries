@@ -13,7 +13,7 @@ namespace{
     std::unique_ptr<payoffs::Payoff> make_barrier (payoffs::Direction direction, payoffs::Type type, const payoffs::PayoffParams& payoff_params, std::unique_ptr<payoffs::Payoff> inner){
         if (!payoff_params.barrier.has_value())
             throw std::invalid_argument ("For barrier, please provide a barrier level!");
-        return std::make_unique<payoffs::BarrierPayoff> (direction, type, *payoff_params.barrier, std::move(inner));
+        return std::make_unique<payoffs::BarrierPayoff> (direction, type, *payoff_params.barrier, std::move(inner), payoff_params.date_pattern.value_or(payoffs::Monitoring::discrete));
     }
 }
 
