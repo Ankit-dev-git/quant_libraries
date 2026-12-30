@@ -11,10 +11,10 @@ TEST(Payoff, NoHit){
     payoffs::Path path;
     path.spots = spots;
     
-    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_in.evaluate(path), 0.0);
 
-    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_out.evaluate(path), 10.0);
 }
 
@@ -23,10 +23,10 @@ TEST(Payoff, HitComesBack){
     payoffs::Path path;
     path.spots = spots;
     
-    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_in.evaluate(path), 10.0);
 
-    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_out.evaluate(path), 0.0);
 }
 
@@ -35,10 +35,10 @@ TEST(Payoff, TouchesExactly){
     payoffs::Path path;
     path.spots = spots;
     
-    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_in (payoffs::Direction::up, payoffs::Type::in, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_in.evaluate(path), 10.0);
 
-    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100));
+    payoffs::BarrierPayoff barrier_up_out (payoffs::Direction::up, payoffs::Type::out, 120.0, std::make_unique<payoffs::CallPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_up_out.evaluate(path), 0.0);
 }
 
@@ -47,10 +47,10 @@ TEST(Payoff, DownBarrier){
     payoffs::Path path;
     path.spots = spots;
     
-    payoffs::BarrierPayoff barrier_down_in (payoffs::Direction::down, payoffs::Type::in, 90.0, std::make_unique<payoffs::PutPayoff> (100));
+    payoffs::BarrierPayoff barrier_down_in (payoffs::Direction::down, payoffs::Type::in, 90.0, std::make_unique<payoffs::PutPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_down_in.evaluate(path), 5.0);
 
-    payoffs::BarrierPayoff barrier_down_out (payoffs::Direction::down, payoffs::Type::out, 90.0, std::make_unique<payoffs::PutPayoff> (100));
+    payoffs::BarrierPayoff barrier_down_out (payoffs::Direction::down, payoffs::Type::out, 90.0, std::make_unique<payoffs::PutPayoff> (100), payoffs::Monitoring::discrete);
     EXPECT_DOUBLE_EQ(barrier_down_out.evaluate(path), 0.0);
 }
 
