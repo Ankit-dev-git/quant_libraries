@@ -184,3 +184,36 @@
 - **Decision:** Option 2 - investigated and found that operator() returned -1 when the price of an option couldn't be inverted to an implied vol. Instead of returning -1, changed operator() to return a large error of 100 vol points for that option.
 - **Why:** Returning -1 stopped the whole fit. The large error raises the total cost, so LM rejects that step and tries a smaller one.
 - **Consequence:** All three starting guesses now reach the same fit; a very bad guess can still fail. Cost: the substitute error is constant, so if many options fail at once, the optimizer can't tell which direction to move. Also, due to the smaller steps forced on the optimizer, the calibration might take more time.
+
+## 30 Dec 2026 — Payoff separate from the pricing model
+
+- **Context:** The first Heston pricer had the call payoff inside it, so the existing code gave no way to price another product under Heston.
+- **Options:**
+  1. One pricer per product per model. With 4 models and 3 products, we need to write 12 pricers.
+  2. A separate payoff library that the pricer uses.
+- **Decision:** Option 2 - A separate payoff library with a base Payoff class and a derived class for each product, e.g. CallPayoff, PutPayoff, BarrierPayoff. The pricer takes the payoff object as a reference to the base class. Each derived class has evaluate(path), which returns the payout for that path. The model simulates the path, and the pricer averages and discounts the payouts.
+- **Why:** The payoff knows nothing about the model, and the pricer knows nothing about the product; the path is the only link. 4 models and 3 products then need 4 + 3 = 7 pieces of code instead of 12.
+- **Consequence:** We can add as many products as needed without writing a separate pricer for each one. Cost: the pricer has to store the whole path, so it is slower than the old one for a European call. Products on several assets or with early exercise don't fit this design.
+
+
+## 30 Dec 2026 — Default barrier monitoring set only in the factory
+
+- **Context:** Continuous monitoring means a crossing between grid dates also counts, and its probability is estimated with a Brownian bridge. Discrete means only the grid dates are checked for a hit. At first, both the factory and the BarrierPayoff constructor had discrete as the default.
+- **Options:**
+  1. Keep the default in both the factory and the BarrierPayoff constructor.
+  2. Keep it only in the factory.
+- **Decision:** Option 2 - Monitoring is grouped with the other contractual parameters, such as K and the barrier level, in PayoffParams. We set it to continuous only if the contract says so; otherwise make_payoff assigns discrete.
+- **Why:** With two defaults, if we change one in future and forget the other, the same barrier would be priced differently depending on whether it was built through make_payoff or directly, without any error.
+- **Consequence:** Calling the constructor directly now forces the user to pass the monitoring type, or the code doesn't compile. Cost: make_payoff still assigns discrete silently, so a person not aware of the default might get unexpected results, as no bridge calculation happens. Discrete also treats every simulation step as a monitoring date.
+
+
+## 31 Dec 2026 — Asian averaging dates in years, with dt in the path
+
+- **Context:** The Asian contract gives the dates on which prices are averaged. As this is a contractual item, it belongs with the other contractual terms in PayoffParams. However, the path passed to the payoff only had prices by index, with no date information.
+- **Options:**
+  1. Average every simulation step.
+  2. Give the payoff step numbers.
+  3. Give the payoff dates in years, and put dt in the path.
+- **Decision:** Option 3 - The Path struct has an optional dt, set by the pricer. evaluate converts each contractual date to an index as date / dt, rounded. It is optional because the other payoffs don't need it.
+- **Why:** The contractual dates stay independent of the simulation. Changing the number of steps doesn't change the contract.
+- **Consequence:** The Asian payoff works with any list of dates, including unequally spaced ones. Cost: it assumes the simulation steps are equal, and every contractual date must fall on a step; otherwise evaluate throws an error.
