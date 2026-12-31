@@ -1,10 +1,12 @@
 #pragma once
 #include <vector>
+#include <optional>
 
 namespace payoffs{
     struct Path {
     //  For N steps, we will have N+1 spots and N step variances. Spots will also include S0; step_variance[i] covers the step from spot[i] to spot[i+1]
-        std::vector<double> spots, step_variance;
+        std::vector<double> spots {}, step_variance {};
+        std::optional<double> dt {};
     };
 
     class Payoff{

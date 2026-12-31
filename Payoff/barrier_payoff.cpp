@@ -25,9 +25,7 @@ double payoffs::BarrierPayoff::evaluate (const payoffs::Path& path) const{
 
 // Probability that the path never touched the barrier, given its simulated points.
 // 0 if any point is at or past the barrier; 1 if discrete and no point is.
-// If continuous, the product over all steps of 1 - p, where
-//   p = exp(-2 ln(B/S1) ln(B/S2) / I)
-// is the Brownian bridge probability of touching B between two points, and I is the
+// If continuous, the product over all steps of 1 - p, where p = exp(-2 ln(B/S1) ln(B/S2) / I) is the Brownian bridge probability of touching B between two points, and I is the
 // step variance. Exact in Black-Scholes, approximate in Heston.
 double payoffs::BarrierPayoff::no_hitting_probability (const payoffs::Path& path) const{
     double cummulative_nohitting_probability{1.0};

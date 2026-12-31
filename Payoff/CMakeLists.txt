@@ -1,6 +1,7 @@
 add_library(payoff
     payoff.cpp
     barrier_payoff.cpp
+    asian_payoff.cpp
     payoff_factory.cpp
 )
 

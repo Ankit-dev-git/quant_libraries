@@ -39,6 +39,8 @@ heston_mc::HestonMCPricerResult heston_mc::heston_mc_pricer(const model_params::
     return result;
 }
 
+// The pricer below uses payoff object and Heston model MC simulation to price the product in payoff object. 
+// The linkage is made through the Path struct passed from pricer to payoff evaluate function
 heston_mc::HestonMCPricerResult heston_mc::heston_mc_pricer(const payoffs::Payoff& payoff_product, const model_params::HestonParams& params, int paths, int steps, std::uint64_t seed){
     std::mt19937_64 rn (seed);
 // U and Z are uniform and normal distribution. Use rn to draw from them.
@@ -51,6 +53,7 @@ heston_mc::HestonMCPricerResult heston_mc::heston_mc_pricer(const payoffs::Payof
     payoffs::Path path;
     path.spots.reserve(steps+1);
     path.step_variance.reserve(steps);
+    path.dt = delta_t;
 
     // For each path
     for (int i = 0; i < paths; ++i){
