@@ -45,7 +45,7 @@ namespace{
                 fourier::DensityResult heston_density = fourier::RecoverDensity(result_heston.charac_func, grid_param.du, grid_param.x_min, N);
                 double put_price = fourier::put_price_from_density(heston_density, K, heston_params.r, heston_params.T);
                 double price = put_price + S0 - K*std::exp(-r*T);
-                iv::vol_solver_result implied_vol = iv::vol_solver(S0, K, T, r, price, iv::sigma_initial_guess(price, S0, T), OptionType::call);
+                iv::vol_solver_result implied_vol = iv::vol_solver(S0, K, T, r, price, iv::sigma_initial_guess(price, S0, T), bs::OptionType::call);
                 if (implied_vol.status == iv::IVstatus::converged)
                     option_quotes.push_back({K, T, implied_vol.vol});
                 else
@@ -59,7 +59,7 @@ namespace{
                 fourier::GridParams grid_param = fourier::build_grid(result_heston, K, fourier::default_L, N);
                 fourier::DensityResult heston_density = fourier::RecoverDensity(result_heston.charac_func, grid_param.du, grid_param.x_min, N);
                 double price = fourier::put_price_from_density(heston_density, K, heston_params.r, heston_params.T);
-                iv::vol_solver_result implied_vol = iv::vol_solver(S0, K, T, r, price, iv::sigma_initial_guess(price, S0, T), OptionType::put);
+                iv::vol_solver_result implied_vol = iv::vol_solver(S0, K, T, r, price, iv::sigma_initial_guess(price, S0, T), bs::OptionType::put);
                 if (implied_vol.status == iv::IVstatus::converged)
                     option_quotes.push_back({K, T, implied_vol.vol});
                 else
@@ -409,9 +409,9 @@ TEST(HestonCalibration, WrongFixedKappaAbsorbedByGammaAndVbar){
 }
 
 TEST(MarketQuotes, RecoversVolAndWeight){
-    double bid_price = bs::option_price(OptionType::call, 100.0, 105, 0.19, 0, 1, 0);
-    double ask_price = bs::option_price(OptionType::call, 100.0, 105, 0.21, 0, 1, 0);
-    heston_calibration::MarketQuote market_quote {.T = 1.0, .K_scaled = 105,  .bid_scaled = bid_price, .ask_scaled = ask_price, .type = OptionType::call};
+    double bid_price = bs::option_price(bs::OptionType::call, 100.0, 105, 0.19, 0, 1, 0);
+    double ask_price = bs::option_price(bs::OptionType::call, 100.0, 105, 0.21, 0, 1, 0);
+    heston_calibration::MarketQuote market_quote {.T = 1.0, .K_scaled = 105,  .bid_scaled = bid_price, .ask_scaled = ask_price, .type = bs::OptionType::call};
     std::optional<heston_calibration::OptionQuote> option_quote = heston_calibration::creating_optionquote_from_market_quote(market_quote);
 
     ASSERT_TRUE(option_quote.has_value());

@@ -86,7 +86,7 @@ int main()
 
     N = 64; // same for both X and u
     double K = 100.0;
-    double analytical_price = bs::option_price(OptionType::call, params.S_0, K, params.sigma, 0.0, params.T, params.r);
+    double analytical_price = bs::option_price(bs::OptionType::call, params.S_0, K, params.sigma, 0.0, params.T, params.r);
     double last_price {0.0};
     std::cout << "Analytical BS Call Price: " <<  analytical_price << ";" << std::endl; 
 // Checking if Inverse fourier FFT works

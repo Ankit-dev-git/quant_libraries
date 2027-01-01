@@ -119,14 +119,14 @@ namespace{
                         fvec[i] = option_quotes[i].weight * failed_quote_error;
                         continue;
                     }
-                    implied_vol = iv::vol_solver(S0, K, heston_params.T, r, price, iv::sigma_initial_guess(price, S0, heston_params.T), OptionType::call);
+                    implied_vol = iv::vol_solver(S0, K, heston_params.T, r, price, iv::sigma_initial_guess(price, S0, heston_params.T), bs::OptionType::call);
                 }
                 else{
                     if (put_price < 0 || !std::isfinite(put_price)){
                         fvec[i] = option_quotes[i].weight * failed_quote_error;
                         continue;
                     }
-                    implied_vol = iv::vol_solver(S0, K, heston_params.T, r, put_price, iv::sigma_initial_guess(put_price, S0, heston_params.T), OptionType::put);
+                    implied_vol = iv::vol_solver(S0, K, heston_params.T, r, put_price, iv::sigma_initial_guess(put_price, S0, heston_params.T), bs::OptionType::put);
                 }
 
                 if (implied_vol.status != iv::IVstatus::converged){

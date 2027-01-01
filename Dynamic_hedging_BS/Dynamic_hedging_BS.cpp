@@ -12,7 +12,7 @@ int main()
     double T{ 1.0 }, r{ 0.1 }, sigma{ 0.2 }, s0{ 1.0 }, K{ 0.95 };
     double dt{ T / numSteps };
 
-    OptionType CP{OptionType::call};
+    bs::OptionType CP{bs::OptionType::call};
 
     Grid stock_prices (numPaths, numSteps+1);
     stock_prices = paths::stock_paths(numPaths, numSteps, T, r, sigma, s0);

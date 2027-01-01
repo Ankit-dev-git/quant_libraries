@@ -51,7 +51,7 @@ TEST(BatesCF, MertonLimit){
         if (n > 0) weight *= lambda_p*heston_params.T/n;           // running Poisson weight, no n!
         double sigma_n = std::sqrt(heston_params.v0 + n*params.sigma_j*params.sigma_j/heston_params.T);
         double r_n = heston_params.r - params.lambda*kappa + n*std::log(1 + kappa)/heston_params.T;
-        series += weight * bs::option_price(OptionType::call, heston_params.S_0, K, sigma_n, 0.0, heston_params.T, r_n);
+        series += weight * bs::option_price(bs::OptionType::call, heston_params.S_0, K, sigma_n, 0.0, heston_params.T, r_n);
     }
 
     // Fourier price: same pipeline as HestonCf.ReferencePrice

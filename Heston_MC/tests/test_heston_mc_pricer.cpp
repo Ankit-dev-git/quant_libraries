@@ -50,7 +50,7 @@ TEST(HestonMCPricer, BSReduction){
     double K1 = 100;
     heston_mc::HestonMCPricerResult result1 = heston_mc::heston_mc_pricer(heston_params, K1, 100000);
 // The 0 is for initial time t0 which is zero in our case; 
-    double bs_price1 = bs::option_price(OptionType::call, heston_params.S_0, K1, std::sqrt(heston_params.v0), 0, heston_params.T, heston_params.r);
+    double bs_price1 = bs::option_price(bs::OptionType::call, heston_params.S_0, K1, std::sqrt(heston_params.v0), 0, heston_params.T, heston_params.r);
     EXPECT_GT(result1.std_error, 0.0);
     EXPECT_NEAR(result1.price, bs_price1, result1.std_error*3);
 }

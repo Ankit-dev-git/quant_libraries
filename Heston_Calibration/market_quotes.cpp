@@ -52,7 +52,7 @@ namespace heston_calibration{
             if (row.size() != 5)
                 continue; // In case row is not proper or has a missing value, do not try to convert it into market quote.
             
-            market_quotes.emplace_back(std::stod(row[0]), std::stod(row[1]), std::stod(row[2]), std::stod(row[3]), std::stoi(row[4]) == 1 ? OptionType::call : OptionType::put);
+            market_quotes.emplace_back(std::stod(row[0]), std::stod(row[1]), std::stod(row[2]), std::stod(row[3]), std::stoi(row[4]) == 1 ? bs::OptionType::call : bs::OptionType::put);
         }
         
         return market_quotes;

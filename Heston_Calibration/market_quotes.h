@@ -12,7 +12,7 @@ namespace heston_calibration{
             K_scaled,
             bid_scaled,
             ask_scaled;
-        OptionType type;
+        bs::OptionType type;
     };
 
     std::optional<OptionQuote> creating_optionquote_from_market_quote(const MarketQuote& market_quote);

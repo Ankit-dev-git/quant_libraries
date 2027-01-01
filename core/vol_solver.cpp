@@ -14,11 +14,11 @@ double iv::sigma_initial_guess(double price, double S0, double T){
     return std::sqrt(2*std::numbers::pi)*price/(S0*std::sqrt(T));
 }
 
-iv::vol_solver_result iv::vol_solver(double S0,  double K, double T, double r, double market_price, double sigma_start,  OptionType option_type, int max_iterations){
+iv::vol_solver_result iv::vol_solver(double S0,  double K, double T, double r, double market_price, double sigma_start,  bs::OptionType option_type, int max_iterations){
     iv::vol_solver_result result;
     double discounted_K = K*std::exp(-r*T);
 
-    if (option_type == OptionType::call){
+    if (option_type == bs::OptionType::call){
         if (market_price <= std::max(S0 - discounted_K, 0.0) || market_price >= S0){
             result.status = iv::IVstatus::price_outside_bound;
             return result;

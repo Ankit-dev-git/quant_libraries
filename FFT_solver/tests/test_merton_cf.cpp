@@ -64,7 +64,7 @@ TEST(MertonCf, ReferencePriceSeries){
         if (n > 0) weight *= lambda_p*params.T/n;           // running Poisson weight, no n!
         double sigma_n = std::sqrt(params.sigma*params.sigma + n*params.sigma_j*params.sigma_j/params.T);
         double r_n = params.r - params.lambda*kappa + n*std::log(1 + kappa)/params.T;
-        series += weight * bs::option_price(OptionType::call, params.S_0, K, sigma_n, 0.0, params.T, r_n);
+        series += weight * bs::option_price(bs::OptionType::call, params.S_0, K, sigma_n, 0.0, params.T, r_n);
     }
 
     // Fourier price: same pipeline as HestonCf.ReferencePrice
