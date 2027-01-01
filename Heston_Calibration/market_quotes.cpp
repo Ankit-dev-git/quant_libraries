@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <sstream>
 #include <fstream>
+#include <iostream>
 
 namespace heston_calibration{
     std::optional<OptionQuote> creating_optionquote_from_market_quote(const MarketQuote& market_quote){
@@ -55,5 +56,23 @@ namespace heston_calibration{
         }
         
         return market_quotes;
+    }
+
+    std::vector<OptionQuote> load_option_quotes(const std::string& file_path){
+        std::vector<heston_calibration::OptionQuote> option_quotes;
+        std::vector<heston_calibration::MarketQuote> market_quotes = heston_calibration::create_market_quote_from_csv(file_path);
+        int counter = 0;
+
+        for (const auto& market_quote: market_quotes){
+            auto option_quote_optional = heston_calibration::creating_optionquote_from_market_quote(market_quote);
+            if (option_quote_optional.has_value())
+                option_quotes.push_back(*option_quote_optional);
+            else   
+                counter++;
+        }
+
+        if (option_quotes.empty() || counter > 5)
+            throw std::runtime_error("load_option_quotes: " + std::to_string(counter) + " quotes failed to convert, " + std::to_string(option_quotes.size()) + " usable");
+        return option_quotes;
     }
 }
